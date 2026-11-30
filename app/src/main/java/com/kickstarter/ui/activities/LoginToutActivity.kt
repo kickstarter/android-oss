@@ -95,7 +95,6 @@ class LoginToutActivity : ComponentActivity() {
             KickstarterApp(useDarkTheme = darModeEnabled) {
                 LoginToutScreen(
                     onBackClicked = { onBackPressedDispatcher.onBackPressed() },
-                    onFacebookButtonClicked = { facebookLoginClick() },
                     onTermsOfUseClicked = { viewModel.inputs.disclaimerItemClicked(DisclaimerItems.TERMS) },
                     onPrivacyPolicyClicked = {
                         viewModel.inputs.disclaimerItemClicked(
@@ -279,12 +278,6 @@ class LoginToutActivity : ComponentActivity() {
             this.overridePendingTransition(R.anim.slide_up, R.anim.fade_out)
         }
     }
-
-    private fun facebookLoginClick() =
-        viewModel.inputs.facebookLoginClick(
-            this,
-            resources.getStringArray(R.array.facebook_permissions_array).asList()
-        )
 
     private fun showErrorMessageToasts(): Observable<String?> {
         return viewModel.outputs.showMissingFacebookEmailErrorToast()

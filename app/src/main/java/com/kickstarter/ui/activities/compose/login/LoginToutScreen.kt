@@ -29,15 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.kickstarter.R
-import com.kickstarter.ui.compose.designsystem.KSFacebookButton
 import com.kickstarter.ui.compose.designsystem.KSPrimaryGreenButton
 import com.kickstarter.ui.compose.designsystem.KSTheme
 import com.kickstarter.ui.compose.designsystem.KSTheme.colors
 import com.kickstarter.ui.compose.designsystem.KSTheme.dimensions
-import com.kickstarter.ui.compose.designsystem.KSTheme.typographyV2
 import com.kickstarter.ui.toolbars.compose.TopToolBar
 
 @Composable
@@ -52,7 +49,6 @@ fun LoginToutScreenPreview() {
             {},
             {},
             {},
-            {}
         )
     }
 }
@@ -63,10 +59,6 @@ enum class LoginToutTestTag {
     OPTIONS_ICON,
     KS_LOGO,
     LOGO_TITLE,
-    FACEBOOK_BUTTON,
-    FACEBOOK_DISCLAIMER,
-    EMAIL_LOG_IN_BUTTON,
-    EMAIL_SIGN_UP_BUTTON,
     TOU_PP_COOKIE_DISCLAIMER,
     LOG_IN_OR_SIGN_UP
 }
@@ -74,7 +66,6 @@ enum class LoginToutTestTag {
 @Composable
 fun LoginToutScreen(
     onBackClicked: () -> Unit,
-    onFacebookButtonClicked: () -> Unit,
     onTermsOfUseClicked: () -> Unit,
     onPrivacyPolicyClicked: () -> Unit,
     onCookiePolicyClicked: () -> Unit,
@@ -153,25 +144,6 @@ fun LoginToutScreen(
             )
 
             Spacer(modifier = Modifier.height(dimensions.paddingXLarge))
-
-            KSFacebookButton(
-                modifier = Modifier.testTag(LoginToutTestTag.FACEBOOK_BUTTON.name),
-                onClickAction = onFacebookButtonClicked,
-                text = stringResource(id = R.string.login_tout_buttons_log_in_with_facebook),
-                isEnabled = true
-            )
-
-            Spacer(modifier = Modifier.height(dimensions.paddingSmall))
-
-            Text(
-                modifier = Modifier.testTag(LoginToutTestTag.FACEBOOK_DISCLAIMER.name),
-                text = stringResource(id = R.string.Facebook_login_disclaimer_update),
-                style = typographyV2.bodySM,
-                color = colors.kds_support_400,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(dimensions.paddingMedium))
 
             KSPrimaryGreenButton(
                 modifier = Modifier.testTag(LoginToutTestTag.LOG_IN_OR_SIGN_UP.name),

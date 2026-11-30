@@ -34,10 +34,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
         composeTestRule.onNodeWithTag(LoginDropdownTestTag.OPTIONS_HELP.name, useUnmergedTree = true)
     private val kSLogo = composeTestRule.onNodeWithTag(LoginToutTestTag.KS_LOGO.name)
     private val logoTitle = composeTestRule.onNodeWithTag(LoginToutTestTag.LOGO_TITLE.name)
-    private val facebookButton =
-        composeTestRule.onNodeWithTag(LoginToutTestTag.FACEBOOK_BUTTON.name)
-    private val facebookDisclaimer =
-        composeTestRule.onNodeWithTag(LoginToutTestTag.FACEBOOK_DISCLAIMER.name)
     private val touPpCookieDisclaimer =
         composeTestRule.onNodeWithTag(LoginToutTestTag.TOU_PP_COOKIE_DISCLAIMER.name)
     private val signUpOrLogInButton =
@@ -49,7 +45,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
             KSTheme {
                 LoginToutScreen(
                     onBackClicked = { },
-                    onFacebookButtonClicked = { },
                     onTermsOfUseClicked = { },
                     onPrivacyPolicyClicked = { },
                     onCookiePolicyClicked = { },
@@ -66,10 +61,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
             context.resources.getString(R.string.discovery_onboarding_title_bring_creative_projects_to_life)
         logoTitle.assertTextEquals(logoTitleText)
 
-        val facebookDisclaimerText =
-            context.resources.getString(R.string.Facebook_login_disclaimer_update)
-        facebookDisclaimer.assertTextEquals(facebookDisclaimerText)
-
         val touPpCookieDisclaimerText =
             context.resources.getString(R.string.login_tout_disclaimer_agree_to_terms_html)
         val formattedText = HtmlCompat.fromHtml(
@@ -84,8 +75,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
         optionsMenu.assertDoesNotExist()
         kSLogo.assertIsDisplayed()
         logoTitle.assertIsDisplayed()
-        facebookButton.assertIsDisplayed()
-        facebookDisclaimer.assertIsDisplayed()
         touPpCookieDisclaimer.assertIsDisplayed()
     }
 
@@ -95,7 +84,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
             KSTheme {
                 LoginToutScreen(
                     onBackClicked = { },
-                    onFacebookButtonClicked = { },
                     onTermsOfUseClicked = { },
                     onPrivacyPolicyClicked = { },
                     onCookiePolicyClicked = { },
@@ -112,10 +100,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
             context.resources.getString(R.string.discovery_onboarding_title_bring_creative_projects_to_life)
         logoTitle.assertTextEquals(logoTitleText)
 
-        val facebookDisclaimerText =
-            context.resources.getString(R.string.Facebook_login_disclaimer_update)
-        facebookDisclaimer.assertTextEquals(facebookDisclaimerText)
-
         val touPpCookieDisclaimerText =
             context.resources.getString(R.string.login_tout_disclaimer_agree_to_terms_html)
         val formattedText = HtmlCompat.fromHtml(
@@ -130,8 +114,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
         optionsMenu.assertDoesNotExist()
         kSLogo.assertIsDisplayed()
         logoTitle.assertIsDisplayed()
-        facebookButton.assertIsDisplayed()
-        facebookDisclaimer.assertIsDisplayed()
         touPpCookieDisclaimer.assertIsDisplayed()
         signUpOrLogInButton.assertIsDisplayed()
     }
@@ -142,7 +124,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
             KSTheme {
                 LoginToutScreen(
                     onBackClicked = { },
-                    onFacebookButtonClicked = { },
                     onTermsOfUseClicked = { },
                     onPrivacyPolicyClicked = { },
                     onCookiePolicyClicked = { },
@@ -180,7 +161,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
     @Test
     fun testClickActionsWork() {
         var backClickedCount = 0
-        var facebookClickedCount = 0
         var termsOfUseClickedCount = 0
         var privacyPolicyClickedCount = 0
         var cookiePolicyClickedCount = 0
@@ -191,7 +171,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
             KSTheme {
                 LoginToutScreen(
                     onBackClicked = { backClickedCount++ },
-                    onFacebookButtonClicked = { facebookClickedCount++ },
                     onTermsOfUseClicked = { termsOfUseClickedCount++ },
                     onPrivacyPolicyClicked = { privacyPolicyClickedCount++ },
                     onCookiePolicyClicked = { cookiePolicyClickedCount++ },
@@ -203,9 +182,6 @@ class LoginToutScreenTest : KSRobolectricTestCase() {
 
         backButton.performClick()
         assertEquals(backClickedCount, 1)
-
-        facebookButton.performClick()
-        assertEquals(facebookClickedCount, 1)
 
         signUpOrLogInButton.performClick()
         assertEquals(signUpOrLogInClicked, 1)

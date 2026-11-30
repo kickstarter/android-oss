@@ -19,10 +19,7 @@ class AccountViewModelTest : KSRobolectricTestCase() {
     private lateinit var vm: AccountViewModel
 
     private val chosenCurrency = TestSubscriber<String>()
-    private val email = TestSubscriber<String>()
     private val error = TestSubscriber<String>()
-    private val passwordRequiredContainerIsVisible = TestSubscriber<Boolean>()
-    private val showEmailErrorIcon = TestSubscriber<Boolean>()
     private val success = TestSubscriber<String>()
 
     private val disposables = CompositeDisposable()
@@ -35,10 +32,7 @@ class AccountViewModelTest : KSRobolectricTestCase() {
         this.vm = AccountViewModel(environment)
 
         this.vm.outputs.chosenCurrency().subscribe { this.chosenCurrency.onNext(it) }.addToDisposable(disposables)
-        this.vm.outputs.email().subscribe { this.email.onNext(it) }.addToDisposable(disposables)
         this.vm.outputs.error().subscribe { this.error.onNext(it) }.addToDisposable(disposables)
-        this.vm.outputs.passwordRequiredContainerIsVisible().subscribe { this.passwordRequiredContainerIsVisible.onNext(it) }.addToDisposable(disposables)
-        this.vm.outputs.showEmailErrorIcon().subscribe { this.showEmailErrorIcon.onNext(it) }.addToDisposable(disposables)
         this.vm.outputs.success().subscribe { this.success.onNext(it) }.addToDisposable(disposables)
     }
 
@@ -55,23 +49,6 @@ class AccountViewModelTest : KSRobolectricTestCase() {
         )
 
         this.chosenCurrency.assertValue("MXN")
-        this.showEmailErrorIcon.assertValue(false)
-    }
-
-    @Test
-    fun testUserEmail() {
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "r@ksr.com", true, true, true, true, "USD")
-                    )
-                }
-            }).build()
-        )
-
-        this.email.assertValue("r@ksr.com")
-        this.showEmailErrorIcon.assertValue(false)
     }
 
     @Test
@@ -101,138 +78,5 @@ class AccountViewModelTest : KSRobolectricTestCase() {
         this.success.assertValue(CurrencyCode.AUD.rawValue)
         this.vm.inputs.onSelectedCurrency(CurrencyCode.AUD)
         this.chosenCurrency.assertValues("USD", CurrencyCode.AUD.rawValue)
-    }
-
-    @Test
-    fun testShowEmailErrorIcon() {
-        val hasPassword = true
-        val isCreator = true
-        val isDeliverable = false
-        val isEmailVerified = true
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.showEmailErrorIcon.assertValue(true)
-    }
-
-    @Test
-    fun testShowEmailErrorIconForBackerUndeliverable() {
-        val hasPassword = true
-        val isCreator = false
-        val isDeliverable = false
-        val isEmailVerified = false
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.showEmailErrorIcon.assertValue(true)
-    }
-
-    @Test
-    fun testShowEmailErrorIconGoneForBackerUnverified() {
-        val hasPassword = true
-        val isCreator = false
-        val isDeliverable = true
-        val isEmailVerified = true
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.showEmailErrorIcon.assertValue(false)
-    }
-
-    @Test
-    fun testPasswordRequiredContainerIsVisible_hasPassword() {
-        val hasPassword = true
-        val isCreator = false
-        val isDeliverable = true
-        val isEmailVerified = false
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.passwordRequiredContainerIsVisible.assertValue(true)
-    }
-
-    @Test
-    fun testPasswordRequiredContainerIsVisible_noPassword() {
-        val hasPassword = false
-        val isCreator = false
-        val isDeliverable = true
-        val isEmailVerified = false
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.passwordRequiredContainerIsVisible.assertValue(false)
-    }
-
-    @Test
-    fun testShowEmailErrorIconGoneForBackerDeliverable() {
-        val hasPassword = true
-        val isCreator = false
-        val isDeliverable = true
-        val isEmailVerified = false
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.showEmailErrorIcon.assertValue(false)
-    }
-
-    @Test
-    fun testShowEmailErrorIconForCreatorUnverified() {
-        val hasPassword = true
-        val isCreator = true
-        val isDeliverable = false
-        val isEmailVerified = false
-        setUpEnvironment(
-            environment().toBuilder().apolloClientV2(object : MockApolloClientV2() {
-                override fun userPrivacy(): Observable<UserPrivacy> {
-                    return Observable.just(
-                        UserPrivacy("", "", hasPassword, isCreator, isDeliverable, isEmailVerified, "MXN")
-                    )
-                }
-            }).build()
-        )
-
-        this.showEmailErrorIcon.assertValue(true)
     }
 }

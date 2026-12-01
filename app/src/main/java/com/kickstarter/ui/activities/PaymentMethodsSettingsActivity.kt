@@ -12,6 +12,7 @@ import com.kickstarter.databinding.ActivitySettingsPaymentMethodsBinding
 import com.kickstarter.libs.utils.extensions.getEnvironment
 import com.kickstarter.libs.utils.extensions.getPaymentSheetConfiguration
 import com.kickstarter.models.StoredCard
+import com.kickstarter.models.recordNonFatal
 import com.kickstarter.ui.adapters.PaymentMethodsAdapter
 import com.kickstarter.ui.extensions.setUpConnectivityStatusCheck
 import com.kickstarter.ui.extensions.showErrorSnackBar
@@ -34,6 +35,7 @@ class PaymentMethodsSettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsPaymentMethodsBinding
     private lateinit var flowController: PaymentSheet.FlowController
+    private var confirmingPaymentMethodType: String? = null
 
     private lateinit var viewModelFactory: PaymentMethodsViewModel.Factory
     private val viewModel: PaymentMethodsViewModel by viewModels { viewModelFactory }
@@ -171,18 +173,22 @@ class PaymentMethodsSettingsActivity : AppCompatActivity() {
         Timber.d("onPaymentOptionResult: $paymentOptionResult")
         if (paymentOptionResult.didCancel) return
         paymentOptionResult.paymentOption?.let {
+            confirmingPaymentMethodType = it.paymentMethodType
             flowController.confirm()
             this.viewModel.inputs.confirmedLoading(true)
         }
     }
 
     fun onPaymentSheetResult(paymentSheetResult: PaymentSheetResult) {
+        val paymentMethodType = confirmingPaymentMethodType
+        confirmingPaymentMethodType = null
         this.viewModel.inputs.confirmedLoading(false)
         when (paymentSheetResult) {
             is PaymentSheetResult.Canceled -> {
                 showErrorSnackBar(binding.paymentMethodsContent, getString(R.string.general_error_oops))
             }
             is PaymentSheetResult.Failed -> {
+                paymentSheetResult.recordNonFatal("payment_method_settings", paymentMethodType)
                 showErrorSnackBar(binding.paymentMethodsContent, getString(R.string.general_error_something_wrong))
             }
             is PaymentSheetResult.Completed -> {

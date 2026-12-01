@@ -77,6 +77,7 @@ import com.kickstarter.libs.utils.extensions.walletType
 import com.kickstarter.models.Project
 import com.kickstarter.models.User
 import com.kickstarter.models.chrome.ChromeTabsHelperActivity
+import com.kickstarter.models.recordNonFatal
 import com.kickstarter.ui.IntentKey
 import com.kickstarter.ui.activities.compose.projectpage.ProjectPledgeButtonAndFragmentContainer
 import com.kickstarter.ui.adapters.ProjectPagerAdapter
@@ -166,6 +167,7 @@ class ProjectPageActivity :
 
     private lateinit var stripe: Stripe
     private lateinit var flowController: PaymentSheet.FlowController
+    private var confirmingPaymentMethodType: String? = null
 
     private val projectShareLabelString = R.string.project_accessibility_button_share_label
     private val projectShareCopyString = R.string.project_share_twitter_message
@@ -1410,12 +1412,15 @@ class ProjectPageActivity :
         if (paymentOptionResult.didCancel) return
         paymentOptionResult.paymentOption?.let {
             latePledgeCheckoutViewModel.onPaymentOptionSelected(it.walletType())
+            confirmingPaymentMethodType = it.paymentMethodType
             flowController.confirm()
             latePledgeCheckoutViewModel.loading()
         }
     }
 
     private fun onPaymentSheetResult(paymentSheetResult: PaymentSheetResult) {
+        val paymentMethodType = confirmingPaymentMethodType
+        confirmingPaymentMethodType = null
         when (paymentSheetResult) {
             is PaymentSheetResult.Canceled -> {
                 showErrorToast(
@@ -1427,6 +1432,7 @@ class ProjectPageActivity :
             }
 
             is PaymentSheetResult.Failed -> {
+                paymentSheetResult.recordNonFatal("late_pledge_checkout", paymentMethodType)
                 val errorMessage = paymentSheetResult.error.localizedMessage
                     ?: getString(R.string.general_error_something_wrong)
                 showErrorToast(

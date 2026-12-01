@@ -1,5 +1,8 @@
 package com.kickstarter.models
 
+import com.google.firebase.crashlytics.CustomKeysAndValues
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.stripe.android.exception.CardException
 import com.stripe.android.paymentsheet.PaymentSheetResult
 
 sealed class StripePaymentSheetResult {
@@ -14,3 +17,29 @@ fun PaymentSheetResult.toStripePaymentSheetResult() =
         is PaymentSheetResult.Failed -> StripePaymentSheetResult.Failed(error)
         is PaymentSheetResult.Completed -> StripePaymentSheetResult.Completed
     }
+
+/* See:
+ * - https://docs.stripe.com/error-codes
+ * - https://docs.stripe.com/declines/codes */
+fun PaymentSheetResult.Failed.recordNonFatal(
+    flow: String,
+    paymentMethodType: String?
+) {
+    val cardError = error as? CardException
+    val cardErrorCode = cardError?.code
+    val code = when (cardErrorCode) {
+        null -> "undefined"
+        "card_declined" -> cardError.declineCode ?: cardErrorCode
+        else -> cardErrorCode
+    }
+
+    val keys = CustomKeysAndValues.Builder()
+        .putString("payment_sheet_flow", flow)
+        .putString("payment_method_type", paymentMethodType ?: "undefined")
+        .putString("code", code)
+        .build()
+
+    FirebaseCrashlytics.getInstance().recordException(PaymentSheetFailureException(), keys)
+}
+
+private class PaymentSheetFailureException : Exception("Stripe PaymentSheet failed")

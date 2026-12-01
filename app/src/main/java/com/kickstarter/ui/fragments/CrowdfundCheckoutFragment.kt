@@ -26,6 +26,7 @@ import com.kickstarter.models.Project
 import com.kickstarter.models.Reward
 import com.kickstarter.models.StoredCard
 import com.kickstarter.models.chrome.ChromeTabsHelperActivity
+import com.kickstarter.models.recordNonFatal
 import com.kickstarter.models.toStripePaymentSheetResult
 import com.kickstarter.ui.activities.DisclaimerItems
 import com.kickstarter.ui.activities.PledgeDelegate
@@ -56,6 +57,7 @@ class CrowdfundCheckoutFragment : Fragment() {
     }
 
     private lateinit var flowController: PaymentSheet.FlowController
+    private var confirmingPaymentMethodType: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -332,11 +334,14 @@ class CrowdfundCheckoutFragment : Fragment() {
                 ).build()
                 this.viewModel.newlyAddedPaymentMethod(storedCard)
                 Timber.d(" ${this.javaClass.canonicalName} onPaymentOption with ${storedCard.lastFourDigits()} and ${storedCard.clientSetupId()}")
+                confirmingPaymentMethodType = paymentOption.paymentMethodType
                 flowController.confirm()
             }
         }
 
         val onPaymentSheetResult = PaymentSheetResultCallback { paymentSheetResult ->
+            val paymentMethodType = confirmingPaymentMethodType
+            confirmingPaymentMethodType = null
             this.viewModel.paymentSheetResult(paymentSheetResult.toStripePaymentSheetResult())
             when (paymentSheetResult) {
                 is PaymentSheetResult.Canceled -> {
@@ -350,6 +355,7 @@ class CrowdfundCheckoutFragment : Fragment() {
                 }
 
                 is PaymentSheetResult.Failed -> {
+                    paymentSheetResult.recordNonFatal("crowdfund_checkout", paymentMethodType)
                     binding?.composeView?.let { view ->
                         context?.let {
                             val errorMessage = paymentSheetResult.error.localizedMessage

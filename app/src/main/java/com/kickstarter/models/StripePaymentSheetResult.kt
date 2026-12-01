@@ -26,17 +26,14 @@ fun PaymentSheetResult.Failed.recordNonFatal(
     paymentMethodType: String?
 ) {
     val cardError = error as? CardException
-    val cardErrorCode = cardError?.code
-    val code = when (cardErrorCode) {
-        null -> "undefined"
-        "card_declined" -> cardError.declineCode ?: cardErrorCode
-        else -> cardErrorCode
-    }
+    val code = cardError?.code
+    val declineCode = cardError?.declineCode
 
     val keys = CustomKeysAndValues.Builder()
         .putString("payment_sheet_flow", flow)
         .putString("payment_method_type", paymentMethodType ?: "undefined")
-        .putString("code", code)
+        .putString("code", code ?: "undefined")
+        .putString("declineCode", declineCode ?: "undefined")
         .build()
 
     FirebaseCrashlytics.getInstance().recordException(PaymentSheetFailureException(error::class.java.simpleName), keys)

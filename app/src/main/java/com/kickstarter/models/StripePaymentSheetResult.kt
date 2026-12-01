@@ -39,7 +39,7 @@ fun PaymentSheetResult.Failed.recordNonFatal(
         .putString("code", code)
         .build()
 
-    FirebaseCrashlytics.getInstance().recordException(PaymentSheetFailureException(), keys)
+    FirebaseCrashlytics.getInstance().recordException(PaymentSheetFailureException(error::class.java.simpleName), keys)
 }
 
-private class PaymentSheetFailureException : Exception("Stripe PaymentSheet failed")
+private class PaymentSheetFailureException(message: String) : Exception(message)

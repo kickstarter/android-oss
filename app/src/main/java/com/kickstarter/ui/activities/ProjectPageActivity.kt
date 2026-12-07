@@ -64,6 +64,7 @@ import com.kickstarter.libs.ProjectPagerTabs
 import com.kickstarter.libs.featureflag.FeatureFlagClientType
 import com.kickstarter.libs.utils.ApplicationUtils
 import com.kickstarter.libs.utils.EventContextValues.ContextPageName
+import com.kickstarter.libs.utils.MoneyUtils
 import com.kickstarter.libs.utils.UrlUtils
 import com.kickstarter.libs.utils.ViewUtils
 import com.kickstarter.libs.utils.extensions.addToDisposable
@@ -72,9 +73,11 @@ import com.kickstarter.libs.utils.extensions.getPaymentSheetConfiguration
 import com.kickstarter.libs.utils.extensions.reduceProjectPayload
 import com.kickstarter.libs.utils.extensions.showLatePledgeFlow
 import com.kickstarter.libs.utils.extensions.toVisibility
+import com.kickstarter.libs.utils.extensions.walletType
 import com.kickstarter.models.Project
 import com.kickstarter.models.User
 import com.kickstarter.models.chrome.ChromeTabsHelperActivity
+import com.kickstarter.models.recordNonFatal
 import com.kickstarter.ui.IntentKey
 import com.kickstarter.ui.activities.compose.projectpage.ProjectPledgeButtonAndFragmentContainer
 import com.kickstarter.ui.adapters.ProjectPagerAdapter
@@ -115,14 +118,16 @@ import com.stripe.android.ApiResultCallback
 import com.stripe.android.PaymentIntentResult
 import com.stripe.android.Stripe
 import com.stripe.android.StripeIntentResult
+import com.stripe.android.paymentsheet.PaymentOptionResult
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.PaymentSheetResult
-import com.stripe.android.paymentsheet.model.PaymentOption
 import com.stripe.android.view.CardInputWidget
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.launch
+import timber.log.Timber
+import java.util.Locale
 
 const val REFRESH = "refresh"
 
@@ -162,6 +167,7 @@ class ProjectPageActivity :
 
     private lateinit var stripe: Stripe
     private lateinit var flowController: PaymentSheet.FlowController
+    private var confirmingPaymentMethodType: String? = null
 
     private val projectShareLabelString = R.string.project_accessibility_button_share_label
     private val projectShareCopyString = R.string.project_share_twitter_message
@@ -228,11 +234,11 @@ class ProjectPageActivity :
 
         socialShareSetUp(binding.socialShareComposeView)
 
-        flowController = PaymentSheet.FlowController.create(
-            activity = this,
-            paymentOptionCallback = ::onPaymentOption,
-            paymentResultCallback = ::onPaymentSheetResult
+        flowController = PaymentSheet.FlowController.Builder(
+            ::onPaymentSheetResult,
+            ::onPaymentOptionResult
         )
+            .build(this)
         this.ksString = requireNotNull(environment.ksString())
 
         viewModel.configureWith(intent)
@@ -715,10 +721,21 @@ class ProjectPageActivity :
                     }
 
                     LaunchedEffect(Unit) {
-                        latePledgeCheckoutViewModel.clientSecretForNewPaymentMethod.collect {
+                        latePledgeCheckoutViewModel.clientSecretForNewPaymentMethod.collect { clientSecret ->
+                            val projectCountryCode = latePledgeCheckoutUIState.projectCountryCode
+                            val projectCurrencyCode = latePledgeCheckoutUIState.projectCurrency
+                            val googlePayAmount = when (projectCountryCode) {
+                                Locale.US.country, Locale.CANADA.country -> 0L
+                                else -> projectCurrencyCode?.let {
+                                    MoneyUtils.toSmallestCurrencyUnit(latePledgeCheckoutUIState.checkoutTotal, it)
+                                }
+                            }
                             flowControllerPresentPaymentOption(
-                                it,
-                                latePledgeCheckoutUIState.userEmail
+                                clientSecret,
+                                latePledgeCheckoutUIState.userEmail,
+                                latePledgeCheckoutUIState.projectCountryCode,
+                                latePledgeCheckoutUIState.projectCurrency,
+                                googlePayAmount
                             )
                         }
                     }
@@ -821,7 +838,7 @@ class ProjectPageActivity :
                         checkoutTotal = checkoutTotal,
                         onPledgeCtaClicked = { selectedCard, isIncremental ->
                             selectedCard?.apply {
-                                latePledgeCheckoutViewModel.sendSubmitCTAEvent()
+                                latePledgeCheckoutViewModel.sendSubmitCTAEvent(selectedCard)
                                 latePledgeCheckoutViewModel.onPledgeButtonClicked(
                                     selectedCard = selectedCard,
                                 )
@@ -1390,14 +1407,20 @@ class ProjectPageActivity :
     }
 
     // Update the UI with the returned PaymentOption
-    private fun onPaymentOption(paymentOption: PaymentOption?) {
-        paymentOption?.let {
+    private fun onPaymentOptionResult(paymentOptionResult: PaymentOptionResult) {
+        Timber.d("onPaymentOptionResult: $paymentOptionResult")
+        if (paymentOptionResult.didCancel) return
+        paymentOptionResult.paymentOption?.let {
+            latePledgeCheckoutViewModel.onPaymentOptionSelected(it.walletType())
+            confirmingPaymentMethodType = it.paymentMethodType
             flowController.confirm()
             latePledgeCheckoutViewModel.loading()
         }
     }
 
     private fun onPaymentSheetResult(paymentSheetResult: PaymentSheetResult) {
+        val paymentMethodType = confirmingPaymentMethodType
+        confirmingPaymentMethodType = null
         when (paymentSheetResult) {
             is PaymentSheetResult.Canceled -> {
                 showErrorToast(
@@ -1409,6 +1432,7 @@ class ProjectPageActivity :
             }
 
             is PaymentSheetResult.Failed -> {
+                paymentSheetResult.recordNonFatal("late_pledge_checkout", paymentMethodType)
                 val errorMessage = paymentSheetResult.error.localizedMessage
                     ?: getString(R.string.general_error_something_wrong)
                 showErrorToast(
@@ -1439,10 +1463,25 @@ class ProjectPageActivity :
         }
     }
 
-    private fun flowControllerPresentPaymentOption(clientSecret: String, userEmail: String) {
+    private fun flowControllerPresentPaymentOption(
+        clientSecret: String,
+        userEmail: String,
+        googlePayCountryCode: String?,
+        googlePayCurrencyCode: String?,
+        googlePayAmount: Long?
+    ) {
+        val googlePayEnabled = latePledgeCheckoutViewModel.isPaymentSheetGooglePayEnabled()
+        Timber.d("googlePayEnabled: $googlePayEnabled, googlePayCountryCode: $googlePayCountryCode, googlePayCurrencyCode: $googlePayCurrencyCode")
         flowController.configureWithSetupIntent(
             setupIntentClientSecret = clientSecret,
-            configuration = getPaymentSheetConfiguration(userEmail),
+            configuration = getPaymentSheetConfiguration(
+                userEmail,
+                googlePayEnabled,
+                googlePayCountryCode,
+                googlePayCurrencyCode,
+                googlePayAmount = googlePayAmount,
+                googlePayLabel = getString(R.string.Pledge_amount)
+            ),
             callback = ::onConfigured
         )
     }

@@ -84,17 +84,6 @@ class AccountActivity : AppCompatActivity() {
             .subscribe { setSpinnerSelection(it) }
             .addToDisposable(disposables)
 
-        this.viewModel.outputs.email()
-            .observeOn(AndroidSchedulers.mainThread())
-            .subscribe {
-                binding.createPasswordTextView.text = this.ksString.format(
-                    getString(R.string.Youre_connected_via_Facebook_email_Create_a_password_for_this_account),
-                    "email",
-                    it
-                )
-            }
-            .addToDisposable(disposables)
-
         this.viewModel.outputs.error()
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe { showSnackbar(binding.accountToolbar.accountToolbar, it) }
@@ -103,19 +92,6 @@ class AccountActivity : AppCompatActivity() {
         this.viewModel.outputs.progressBarIsVisible()
             .observeOn(AndroidSchedulers.mainThread())
             .subscribe { ViewUtils.setGone(binding.progressBar, !it) }
-            .addToDisposable(disposables)
-
-        this.viewModel.outputs.passwordRequiredContainerIsVisible()
-            .observeOn(AndroidSchedulers.mainThread())
-            .subscribe {
-                ViewUtils.setGone(binding.createPasswordContainer, it)
-                ViewUtils.setGone(binding.passwordRequiredContainer, !it)
-            }
-            .addToDisposable(disposables)
-
-        this.viewModel.outputs.showEmailErrorIcon()
-            .observeOn(AndroidSchedulers.mainThread())
-            .subscribe { ViewUtils.setGone(binding.emailErrorIcon, !it) }
             .addToDisposable(disposables)
 
         this.viewModel.outputs.success()
@@ -128,30 +104,6 @@ class AccountActivity : AppCompatActivity() {
             }
             .addToDisposable(disposables)
 
-        binding.createPasswordRow.setOnClickListener {
-            startActivity(
-                Intent(
-                    this,
-                    CreatePasswordActivity::class.java
-                )
-            )
-        }
-        binding.changeEmailRow.setOnClickListener {
-            startActivity(
-                Intent(
-                    this,
-                    ChangeEmailActivity::class.java
-                )
-            )
-        }
-        binding.changePasswordRow.setOnClickListener {
-            startActivity(
-                Intent(
-                    this,
-                    ChangePasswordActivity::class.java
-                )
-            )
-        }
         binding.paymentMethodsRow.setOnClickListener {
             startActivity(
                 Intent().getPaymentMethodsIntent(

@@ -70,6 +70,9 @@ open class KSApplication : MultiDexApplication(), IKSApplicationComponent, Image
     @Inject
     lateinit var statsigClient: StatsigClient
 
+    @Inject
+    lateinit var apiEndpoint: ApiEndpoint
+
     /**
      * - A CoroutineScope tied to the Application lifecycle
      *  used to initialize dependencies that require coroutines and early on network calls.

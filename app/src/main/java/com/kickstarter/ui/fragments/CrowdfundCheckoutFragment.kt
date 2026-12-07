@@ -14,14 +14,19 @@ import com.kickstarter.R
 import com.kickstarter.databinding.FragmentCrowdfundCheckoutBinding
 import com.kickstarter.libs.Environment
 import com.kickstarter.libs.featureflag.FlagKey
+import com.kickstarter.libs.utils.MoneyUtils
 import com.kickstarter.libs.utils.RewardUtils
 import com.kickstarter.libs.utils.UrlUtils
 import com.kickstarter.libs.utils.extensions.getEnvironment
 import com.kickstarter.libs.utils.extensions.getPaymentSheetConfiguration
+import com.kickstarter.libs.utils.extensions.isGooglePay
+import com.kickstarter.libs.utils.extensions.isLink
+import com.kickstarter.libs.utils.extensions.walletType
 import com.kickstarter.models.Project
 import com.kickstarter.models.Reward
 import com.kickstarter.models.StoredCard
 import com.kickstarter.models.chrome.ChromeTabsHelperActivity
+import com.kickstarter.models.recordNonFatal
 import com.kickstarter.models.toStripePaymentSheetResult
 import com.kickstarter.ui.activities.DisclaimerItems
 import com.kickstarter.ui.activities.PledgeDelegate
@@ -35,11 +40,12 @@ import com.kickstarter.ui.extensions.startDisclaimerChromeTab
 import com.kickstarter.viewmodels.projectpage.CheckoutUIState
 import com.kickstarter.viewmodels.projectpage.CrowdfundCheckoutViewModel
 import com.kickstarter.viewmodels.projectpage.CrowdfundCheckoutViewModel.Factory
-import com.stripe.android.paymentsheet.PaymentOptionCallback
+import com.stripe.android.paymentsheet.PaymentOptionResultCallback
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.PaymentSheetResult
 import com.stripe.android.paymentsheet.PaymentSheetResultCallback
 import timber.log.Timber
+import java.util.Locale
 
 class CrowdfundCheckoutFragment : Fragment() {
 
@@ -51,6 +57,7 @@ class CrowdfundCheckoutFragment : Fragment() {
     }
 
     private lateinit var flowController: PaymentSheet.FlowController
+    private var confirmingPaymentMethodType: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -117,10 +124,19 @@ class CrowdfundCheckoutFragment : Fragment() {
                         viewModel.presentPaymentSheetStates.collectAsStateWithLifecycle().value
                     val setUpIntent = paymentSheetPresenter.setupClientId
 
+                    val projectCountryCode = pledgeData?.projectData()?.project()?.countryCode()
+                    val projectCurrencyCode = pledgeData?.projectData()?.project()?.currency()
+
                     configurePaymentSheet(paymentSheetPresenter.setupClientId)
                     LaunchedEffect(key1 = setUpIntent) {
                         if (setUpIntent.isNotEmpty() && email.isNotEmpty()) {
-                            flowControllerPresentPaymentOption(setUpIntent, email)
+                            val googlePayAmount = when (projectCountryCode) {
+                                Locale.US.country, Locale.CANADA.country -> 0L
+                                else -> projectCurrencyCode?.let {
+                                    MoneyUtils.toSmallestCurrencyUnit(totalAmount, it)
+                                }
+                            }
+                            flowControllerPresentPaymentOption(setUpIntent, email, projectCountryCode, projectCurrencyCode, googlePayAmount)
                         }
                     }
 
@@ -205,11 +221,26 @@ class CrowdfundCheckoutFragment : Fragment() {
         return view
     }
 
-    private fun flowControllerPresentPaymentOption(clientSecret: String, userEmail: String) {
+    private fun flowControllerPresentPaymentOption(
+        clientSecret: String,
+        userEmail: String,
+        googlePayCountryCode: String?,
+        googlePayCurrencyCode: String?,
+        googlePayAmount: Long?
+    ) {
         context?.let {
+            val googlePayEnabled = viewModel.isPaymentSheetGooglePayEnabled()
+            Timber.d("googlePayEnabled: $googlePayEnabled, googlePayCountryCode: $googlePayCountryCode, googlePayCurrencyCode: $googlePayCurrencyCode")
             flowController.configureWithSetupIntent(
                 setupIntentClientSecret = clientSecret,
-                configuration = it.getPaymentSheetConfiguration(userEmail),
+                configuration = it.getPaymentSheetConfiguration(
+                    userEmail,
+                    googlePayEnabled,
+                    googlePayCountryCode,
+                    googlePayCurrencyCode,
+                    googlePayAmount = googlePayAmount,
+                    googlePayLabel = it.getString(R.string.Pledge_amount)
+                ),
                 callback = ::onConfigured
             )
         }
@@ -282,20 +313,35 @@ class CrowdfundCheckoutFragment : Fragment() {
     // TODO: it does require specific VM callbacks
     private fun configurePaymentSheet(setupClientId: String) {
 
-        val paymentOptionCallback = PaymentOptionCallback { paymentOption ->
-            paymentOption?.let {
+        val onPaymentOptionResult = PaymentOptionResultCallback { paymentOptionResult ->
+            Timber.d("onPaymentOptionResult: $paymentOptionResult")
+            if (paymentOptionResult.didCancel) return@PaymentOptionResultCallback
+            paymentOptionResult.paymentOption?.let { paymentOption ->
+                // In crowdfund checkout, `lastFourDigits` serves as an intermediate display label
                 val storedCard = StoredCard.Builder(
-                    lastFourDigits = paymentOption.label.takeLast(4),
-                    resourceId = paymentOption.drawableResourceId,
-                    clientSetupId = setupClientId
+                    lastFourDigits = if (paymentOption.isLink() || paymentOption.isGooglePay()) {
+                        paymentOption.label
+                    } else { // paymentOption.paymentMethodType == PaymentMethod.Type.Card.code
+                        paymentOption.label.filter { it.isDigit() }.takeLast(4)
+                    },
+                    resourceId = if (paymentOption.isGooglePay()) {
+                        R.drawable.google_pay_mark_stored_card
+                    } else {
+                        paymentOption.drawableResourceId
+                    },
+                    clientSetupId = setupClientId,
+                    walletType = paymentOption.walletType()?.identifier
                 ).build()
                 this.viewModel.newlyAddedPaymentMethod(storedCard)
                 Timber.d(" ${this.javaClass.canonicalName} onPaymentOption with ${storedCard.lastFourDigits()} and ${storedCard.clientSetupId()}")
+                confirmingPaymentMethodType = paymentOption.paymentMethodType
                 flowController.confirm()
             }
         }
 
         val onPaymentSheetResult = PaymentSheetResultCallback { paymentSheetResult ->
+            val paymentMethodType = confirmingPaymentMethodType
+            confirmingPaymentMethodType = null
             this.viewModel.paymentSheetResult(paymentSheetResult.toStripePaymentSheetResult())
             when (paymentSheetResult) {
                 is PaymentSheetResult.Canceled -> {
@@ -309,6 +355,7 @@ class CrowdfundCheckoutFragment : Fragment() {
                 }
 
                 is PaymentSheetResult.Failed -> {
+                    paymentSheetResult.recordNonFatal("crowdfund_checkout", paymentMethodType)
                     binding?.composeView?.let { view ->
                         context?.let {
                             val errorMessage = paymentSheetResult.error.localizedMessage
@@ -325,10 +372,10 @@ class CrowdfundCheckoutFragment : Fragment() {
             }
         }
 
-        flowController = PaymentSheet.FlowController.create(
-            fragment = this,
-            paymentOptionCallback = paymentOptionCallback,
-            paymentResultCallback = onPaymentSheetResult
+        flowController = PaymentSheet.FlowController.Builder(
+            onPaymentSheetResult,
+            onPaymentOptionResult
         )
+            .build(this)
     }
 }

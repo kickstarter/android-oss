@@ -313,6 +313,7 @@ fun Project.reduce(): Project {
         .staticUsdRate(this.staticUsdRate())
         .fxRate(this.fxRate())
         .country(this.country())
+        .countryCode(this.countryCode())
         .currentCurrency(this.currentCurrency())
         .currency(this.currency())
         .currencySymbol(this.currencySymbol())
@@ -355,6 +356,7 @@ fun Project.reduceProjectPayload(): Project {
         .watchesCount(this.watchesCount())
         .photo(this.photo())
         .country(this.country())
+        .countryCode(this.countryCode())
         .currentCurrency(this.currentCurrency())
         .sendThirdPartyEvents(this.sendThirdPartyEvents())
         .isStarred(this.isStarred())
@@ -383,21 +385,10 @@ fun ProjectSort.toDiscoveryParam(): DiscoveryParams.Sort {
         ProjectSort.NEWEST -> DiscoveryParams.Sort.NEWEST
         ProjectSort.MOST_FUNDED -> DiscoveryParams.Sort.MOST_FUNDED
         ProjectSort.MOST_BACKED -> DiscoveryParams.Sort.MOST_BACKED
+        ProjectSort.RELEVANCE -> DiscoveryParams.Sort.MAGIC
         ProjectSort.UNKNOWN__ -> DiscoveryParams.Sort.MAGIC
     }
 }
 
-fun Array<ProjectSort>.toDiscoveryParamsList(): List<DiscoveryParams.Sort> {
-    return this.map {
-        when (it) {
-            ProjectSort.MAGIC -> DiscoveryParams.Sort.MAGIC
-            ProjectSort.DISTANCE -> DiscoveryParams.Sort.DISTANCE
-            ProjectSort.POPULARITY -> DiscoveryParams.Sort.POPULAR
-            ProjectSort.END_DATE -> DiscoveryParams.Sort.ENDING_SOON
-            ProjectSort.NEWEST -> DiscoveryParams.Sort.NEWEST
-            ProjectSort.MOST_FUNDED -> DiscoveryParams.Sort.MOST_FUNDED
-            ProjectSort.MOST_BACKED -> DiscoveryParams.Sort.MOST_BACKED
-            ProjectSort.UNKNOWN__ -> DiscoveryParams.Sort.MAGIC
-        }
-    }
-}
+fun Array<ProjectSort>.toDiscoveryParamsList(): List<DiscoveryParams.Sort> =
+    this.map { it.toDiscoveryParam() }.distinct()

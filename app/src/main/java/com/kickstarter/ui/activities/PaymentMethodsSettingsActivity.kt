@@ -12,6 +12,7 @@ import com.kickstarter.databinding.ActivitySettingsPaymentMethodsBinding
 import com.kickstarter.libs.utils.extensions.getEnvironment
 import com.kickstarter.libs.utils.extensions.getPaymentSheetConfiguration
 import com.kickstarter.models.StoredCard
+import com.kickstarter.models.recordNonFatal
 import com.kickstarter.ui.adapters.PaymentMethodsAdapter
 import com.kickstarter.ui.extensions.setUpConnectivityStatusCheck
 import com.kickstarter.ui.extensions.showErrorSnackBar
@@ -19,12 +20,13 @@ import com.kickstarter.ui.extensions.showErrorToast
 import com.kickstarter.ui.extensions.showSnackbar
 import com.kickstarter.utils.WindowInsetsUtil
 import com.kickstarter.viewmodels.PaymentMethodsViewModel
+import com.stripe.android.paymentsheet.PaymentOptionResult
 import com.stripe.android.paymentsheet.PaymentSheet
 import com.stripe.android.paymentsheet.PaymentSheetResult
-import com.stripe.android.paymentsheet.model.PaymentOption
 import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.schedulers.Schedulers
+import timber.log.Timber
 
 class PaymentMethodsSettingsActivity : AppCompatActivity() {
 
@@ -33,6 +35,7 @@ class PaymentMethodsSettingsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingsPaymentMethodsBinding
     private lateinit var flowController: PaymentSheet.FlowController
+    private var confirmingPaymentMethodType: String? = null
 
     private lateinit var viewModelFactory: PaymentMethodsViewModel.Factory
     private val viewModel: PaymentMethodsViewModel by viewModels { viewModelFactory }
@@ -58,11 +61,11 @@ class PaymentMethodsSettingsActivity : AppCompatActivity() {
         setUpConnectivityStatusCheck(lifecycle)
         setUpRecyclerView()
 
-        flowController = PaymentSheet.FlowController.create(
-            activity = this,
-            paymentOptionCallback = ::onPaymentOption,
-            paymentResultCallback = ::onPaymentSheetResult
+        flowController = PaymentSheet.FlowController.Builder(
+            ::onPaymentSheetResult,
+            ::onPaymentOptionResult
         )
+            .build(this)
 
         compositeDisposable.add(
             this.viewModel.outputs.cards()
@@ -149,9 +152,11 @@ class PaymentMethodsSettingsActivity : AppCompatActivity() {
     }
 
     private fun flowControllerPresentPaymentOption(clientSecret: String, userEmail: String) {
+        val googlePayEnabled = viewModel.outputs.isPaymentSheetGooglePayEnabled()
+        Timber.d("googlePayEnabled: $googlePayEnabled")
         flowController.configureWithSetupIntent(
             setupIntentClientSecret = clientSecret,
-            configuration = this.getPaymentSheetConfiguration(userEmail),
+            configuration = this.getPaymentSheetConfiguration(userEmail, googlePayEnabled, "US", "USD"),
             callback = ::onConfigured
         )
     }
@@ -164,20 +169,26 @@ class PaymentMethodsSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun onPaymentOption(paymentOption: PaymentOption?) {
-        paymentOption?.let {
+    private fun onPaymentOptionResult(paymentOptionResult: PaymentOptionResult) {
+        Timber.d("onPaymentOptionResult: $paymentOptionResult")
+        if (paymentOptionResult.didCancel) return
+        paymentOptionResult.paymentOption?.let {
+            confirmingPaymentMethodType = it.paymentMethodType
             flowController.confirm()
             this.viewModel.inputs.confirmedLoading(true)
         }
     }
 
     fun onPaymentSheetResult(paymentSheetResult: PaymentSheetResult) {
+        val paymentMethodType = confirmingPaymentMethodType
+        confirmingPaymentMethodType = null
         this.viewModel.inputs.confirmedLoading(false)
         when (paymentSheetResult) {
             is PaymentSheetResult.Canceled -> {
                 showErrorSnackBar(binding.paymentMethodsContent, getString(R.string.general_error_oops))
             }
             is PaymentSheetResult.Failed -> {
+                paymentSheetResult.recordNonFatal("payment_method_settings", paymentMethodType)
                 showErrorSnackBar(binding.paymentMethodsContent, getString(R.string.general_error_something_wrong))
             }
             is PaymentSheetResult.Completed -> {

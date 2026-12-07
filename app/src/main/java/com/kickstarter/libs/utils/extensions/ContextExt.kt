@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
@@ -22,6 +23,7 @@ import com.kickstarter.KSApplication
 import com.kickstarter.R
 import com.kickstarter.libs.Environment
 import com.kickstarter.libs.featureflag.FlagKey
+import com.kickstarter.libs.utils.Secrets
 import com.kickstarter.libs.utils.WebUtils
 import com.kickstarter.ui.SharedPreferenceKey
 import com.kickstarter.ui.activities.AppThemes
@@ -195,17 +197,68 @@ fun Context.showAlertDialog(
 /**
  * Provides the configuration for the PaymentSheet, following the specs
  *  @see [link](https://stripe.com/docs/payments/accept-a-payment?platform=android&ui=elements#android-flowcontroller)
+ *
+ * @param googlePayCountryCode The two-letter ISO country code, e.g. "US" or "GB".
+ * @param googlePayCurrencyCode The three-letter ISO 4217 alphabetic currency code, e.g. "USD" or "EUR".
+ * Required in order to support Google Pay when processing a Setup Intent.
+ * @param googlePayAmount An amount in the currency's smallest unit. Displayed in the Google Pay payment sheet for Setup Intents.
+ * @param googlePayLabel The label shown with the amount in the Google Pay payment sheet.
  */
-fun Context.getPaymentSheetConfiguration(userEmail: String): PaymentSheet.Configuration {
+fun Context.getPaymentSheetConfiguration(
+    userEmail: String,
+    googlePayEnabled: Boolean = false,
+    googlePayCountryCode: String? = null,
+    googlePayCurrencyCode: String? = null,
+    googlePayAmount: Long? = null,
+    googlePayLabel: String = getString(R.string.fpo_paymentsheet_google_pay_label)
+): PaymentSheet.Configuration {
     val stripeLinkEnabled = this.getEnvironment()?.featureFlagClient()?.getBoolean(FlagKey.ANDROID_STRIPE_LINK) ?: false
     // TODO: Wait for stripe to devise a client-side option for turning off link
-
-    return PaymentSheet.Configuration(
-        merchantDisplayName = getString(R.string.app_name),
-        allowsDelayedPaymentMethods = true,
-        appearance = this.getPaymentSheetAppearance(),
-        defaultBillingDetails = PaymentSheet.BillingDetails(email = userEmail)
+    val googlePayConfiguration = this.getGooglePayConfiguration(
+        googlePayEnabled,
+        googlePayCountryCode,
+        googlePayCurrencyCode,
+        googlePayAmount,
+        googlePayLabel
     )
+
+    return PaymentSheet.Configuration.Builder(getString(R.string.app_name))
+        .allowsDelayedPaymentMethods(true)
+        .appearance(this.getPaymentSheetAppearance())
+        .defaultBillingDetails(PaymentSheet.BillingDetails(email = userEmail))
+        .googlePay(googlePayConfiguration)
+        .paymentMethodLayout(PaymentSheet.PaymentMethodLayout.Vertical)
+        .build()
+}
+
+@VisibleForTesting
+fun Context.getGooglePayConfiguration(
+    enabled: Boolean,
+    countryCode: String?,
+    currencyCode: String?,
+    amount: Long? = null,
+    label: String
+): PaymentSheet.GooglePayConfiguration? {
+    val countryCode = countryCode?.trim()?.takeIf { it.isNotEmpty() }
+    val currencyCode = currencyCode?.trim()?.takeIf { it.isNotEmpty() }
+
+    val googlePayEnvironment =
+        if (this.getEnvironment()?.webEndpoint() == Secrets.WebEndpoint.PRODUCTION) {
+            PaymentSheet.GooglePayConfiguration.Environment.Production
+        } else {
+            PaymentSheet.GooglePayConfiguration.Environment.Test
+        }
+
+    // `currencyCode` is required to use Google Pay with Setup Intents
+    return if (enabled && countryCode != null && currencyCode != null) {
+        PaymentSheet.GooglePayConfiguration(
+            environment = googlePayEnvironment,
+            countryCode = countryCode,
+            currencyCode = currencyCode,
+            amount = amount,
+            label = label,
+        )
+    } else null
 }
 
 /**

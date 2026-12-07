@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.kickstarter.libs.Environment
+import com.kickstarter.libs.featureflag.StatsigGateKey
 import com.kickstarter.libs.utils.RewardUtils
+import com.kickstarter.libs.utils.extensions.PaymentOptionWalletType
 import com.kickstarter.libs.utils.extensions.checkoutTotalAmount
 import com.kickstarter.libs.utils.extensions.isNotNull
 import com.kickstarter.libs.utils.extensions.isTrue
@@ -60,7 +62,9 @@ data class LatePledgeCheckoutUIState(
     val selectedRewards: List<Reward> = emptyList(),
     val shippingAmount: Double = 0.0,
     val checkoutTotal: Double = 0.0,
-    val isPledgeButtonEnabled: Boolean = true
+    val isPledgeButtonEnabled: Boolean = true,
+    val projectCountryCode: String? = null,
+    val projectCurrency: String? = null
 )
 
 class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
@@ -79,7 +83,11 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
 
     private var stripe: Stripe = requireNotNull(environment.stripe())
 
+    private val statsigClient = requireNotNull(environment.statsigClient())
+
     private var clientSecretForNewCard: String = ""
+    private var pendingWalletType: PaymentOptionWalletType? = null
+    private val walletTypesByPaymentSourceId = mutableMapOf<String, String>()
     private var newStoredCard: StoredCard? = null
     private var errorAction: (message: String?) -> Unit = {}
 
@@ -149,7 +157,7 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
 
                 userEmail = (privacyAndCards[0] as UserPrivacy).email
                 @Suppress("UNCHECKED_CAST")
-                storedCards = privacyAndCards[1] as List<StoredCard>
+                storedCards = (privacyAndCards[1] as List<StoredCard>).withWalletTypes()
                 emitCurrentState()
             }
         } catch (t: Throwable) {
@@ -185,7 +193,12 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
         }
     }
 
+    fun onPaymentOptionSelected(walletType: PaymentOptionWalletType?) {
+        pendingWalletType = walletType
+    }
+
     fun onNewCardSuccessfullyAdded() {
+        val walletType = pendingWalletType
         viewModelScope.launch(dispatcher) {
             apolloClient.savePaymentMethod(
                 SavePaymentMethodData(
@@ -194,11 +207,17 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
                 )
             ).asFlow().onStart {
                 emitCurrentState(isLoading = true)
-            }.map {
+            }.map { savedCard ->
+                savedCard.id()?.let { paymentSourceId ->
+                    walletType?.let {
+                        walletTypesByPaymentSourceId[paymentSourceId] = it.identifier
+                    }
+                }
                 refreshUserCards()
             }.catch {
                 resetPledgeButtonUIOnFailure()
             }.onCompletion {
+                pendingWalletType = null
                 emitCurrentState()
             }
                 .collect()
@@ -206,6 +225,7 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
     }
 
     fun onNewCardFailed() {
+        pendingWalletType = null
         viewModelScope.launch {
             emitCurrentState()
             resetPledgeButtonUIOnFailure()
@@ -217,12 +237,20 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
             .asFlow().onStart {
                 emitCurrentState(isLoading = true)
             }.map { cards ->
-                storedCards = cards
+                storedCards = cards.withWalletTypes()
             }.catch {
                 resetPledgeButtonUIOnFailure()
             }.onCompletion {
                 emitCurrentState()
             }.collect()
+    }
+
+    private fun List<StoredCard>.withWalletTypes() = this.map { card ->
+        walletTypesByPaymentSourceId[card.id()]?.let {
+            card.toBuilder()
+                .walletType(it)
+                .build()
+        } ?: card
     }
 
     fun onPledgeButtonClicked(selectedCard: StoredCard?) {
@@ -434,6 +462,8 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
                 shippingAmount = this.pledgeData?.shippingCostIfShipping() ?: 0.0,
                 checkoutTotal = this.pledgeData?.checkoutTotalAmount() ?: 0.0,
                 isPledgeButtonEnabled = buttonEnabled && !isLoading,
+                projectCountryCode = this.pledgeData?.projectData()?.project()?.countryCode(),
+                projectCurrency = this.pledgeData?.projectData()?.project()?.currency()
             )
         )
     }
@@ -459,12 +489,13 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
         }
     }
 
-    fun sendSubmitCTAEvent() {
+    fun sendSubmitCTAEvent(selectedCard: StoredCard? = null) {
         this.pledgeData?.let { pData ->
             this.checkoutData?.let { cData ->
                 this@LatePledgeCheckoutViewModel.analytics.trackLatePledgeSubmitCTA(
                     checkoutData = cData,
-                    pledgeData = pData
+                    pledgeData = pData,
+                    walletType = selectedCard?.walletType()
                 )
             }
         }
@@ -548,6 +579,9 @@ class LatePledgeCheckoutViewModel(val environment: Environment) : ViewModel() {
             createCheckout()
         }
     }
+
+    fun isPaymentSheetGooglePayEnabled(): Boolean =
+        statsigClient.configReady.value && statsigClient.checkGate(StatsigGateKey.ANDROID_PAYMENTSHEET_GOOGLE_PAY.key)
 
     class Factory(private val environment: Environment) :
         ViewModelProvider.Factory {

@@ -215,6 +215,7 @@ jobs:
           command: curl -sL https://firebase.tools | bash
       - aws-cli/setup:
           <<: *aws_cli_setup
+      - install-sdk-37
       - run:
           name: Deploy Internal to Crashlytics and S3
           command: bundle exec fastlane internal
@@ -243,6 +244,7 @@ jobs:
       - run:
           name: Install Firebase CLI
           command: curl -sL https://firebase.tools | bash
+      - install-sdk-37
       - run:
           name: Deploy Internal to Crashlytics and S3
           command: bundle exec fastlane internal
@@ -271,6 +273,7 @@ jobs:
       - run:
           name: Install Firebase CLI
           command: curl -sL https://firebase.tools | bash
+      - install-sdk-37
       - run:
           name: Deploy Internal to Crashlytics and S3
           command: bundle exec fastlane external

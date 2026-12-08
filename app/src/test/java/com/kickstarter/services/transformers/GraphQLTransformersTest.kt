@@ -267,7 +267,7 @@ class GraphQLTransformersTest : KSRobolectricTestCase() {
         DateTime.now().plusDays(50),
         RewardType.base,
         true,
-        AllowedAddons(listOf(Reward.Node("UmV3YXJkLTk3MDA2NjA"))),
+        AllowedAddons(Reward.PageInfo(startCursor = "MQ")),
         null,
     )
 
@@ -336,7 +336,7 @@ class GraphQLTransformersTest : KSRobolectricTestCase() {
             DateTime.now().plusDays(50),
             RewardType.base,
             false,
-            AllowedAddons(listOf(Reward.Node("UmV3YXJkLTk3MDA2NjA"))),
+            AllowedAddons(Reward.PageInfo(startCursor = "MQ")),
             null,
         )
 
@@ -345,6 +345,20 @@ class GraphQLTransformersTest : KSRobolectricTestCase() {
         )
 
         assertFalse(nonFeaturedReward.isFeatured())
+    }
+
+    @Test
+    fun `test hasAllowedAddons is true only when allowedAddons has a startCursor`() {
+        assertTrue(fragmentReward.hasAllowedAddons())
+
+        val noCursor = fragmentReward.copy(allowedAddons = AllowedAddons(Reward.PageInfo(startCursor = null)))
+        assertFalse(noCursor.hasAllowedAddons())
+
+        val emptyCursor = fragmentReward.copy(allowedAddons = AllowedAddons(Reward.PageInfo(startCursor = "")))
+        assertFalse(emptyCursor.hasAllowedAddons())
+
+        assertTrue(rewardTransformer(rewardGr = fragmentReward, allowedAddons = fragmentReward.hasAllowedAddons()).hasAddons())
+        assertFalse(rewardTransformer(rewardGr = noCursor, allowedAddons = noCursor.hasAllowedAddons()).hasAddons())
     }
 
     @Test

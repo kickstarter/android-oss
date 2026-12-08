@@ -230,6 +230,15 @@ fun rewardTransformer(
         .build()
 }
 
+/**
+ * Whether the creator allowed at least one add-on for this reward.
+ * `startCursor` is only present when the `allowedAddons` connection has at least one element,
+ * so we can answer this without resolving the whole list of add-ons.
+ * Inclusion does not mean the add-ons are available for backing; the add-ons screen filters that.
+ */
+fun com.kickstarter.fragment.Reward.hasAllowedAddons(): Boolean =
+    allowedAddons.pageInfo.startCursor?.isNotEmpty() ?: false
+
 fun simpleShippingRuleTransformer(simpleShippingRules: FetchProjectRewardsQuery.SimpleShippingRulesExpanded): ShippingRule {
     val id = decodeRelayId(simpleShippingRules.locationId) ?: -1
     val country = simpleShippingRules.country ?: ""
@@ -836,7 +845,7 @@ fun backingTransformer(backingGr: com.kickstarter.fragment.Backing?): Backing {
     val reward = backingGr?.reward?.reward?.let { reward ->
         return@let rewardTransformer(
             reward,
-            allowedAddons = reward.allowedAddons.isNotNull(),
+            allowedAddons = reward.hasAllowedAddons(),
             rewardItems = complexRewardItemsTransformer(items?.rewardItems),
             rewardImage = rewardImage
         )

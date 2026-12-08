@@ -391,9 +391,12 @@ fragment reward on Reward {
     endsAt
     rewardType
     featured
+    # Only used to know whether the reward has add-ons. Do not query `nodes` here:
+    # resolving every allowed add-on for every reward is very slow on projects with many add-ons.
+    # The add-ons screen fetches the actual list, paginated, with `GetRewardAllowedAddOns`.
     allowedAddons {
-        nodes {
-            id
+        pageInfo {
+            startCursor
         }
     }
     localReceiptLocation {

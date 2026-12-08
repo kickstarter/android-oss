@@ -33,7 +33,7 @@ commands:
           command: |
             set -e
             SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-            curl -sSL -o /tmp/cmdline-tools.zip \
+            curl -fsSL -o /tmp/cmdline-tools.zip \
               https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip
             rm -rf "$SDK_ROOT/cmdline-tools/fresh" /tmp/cmdline-tools-extract
             mkdir -p /tmp/cmdline-tools-extract
@@ -110,10 +110,11 @@ jobs:
     <<: *base_job
     steps:
       - checkout
+      - install-sdk-37
       - run:
           name: List Android SDK packages
-          command: sdkmanager --list
-      - install-sdk-37
+          # The image's own sdkmanager can't see API 37, so list with the copy install-sdk-37 downloaded
+          command: '"${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/fresh/bin/sdkmanager" --list'
       - restore_cache:
           keys:
             - v6-android-{{ checksum "build.gradle" }}-{{ checksum  "app/build.gradle" }}

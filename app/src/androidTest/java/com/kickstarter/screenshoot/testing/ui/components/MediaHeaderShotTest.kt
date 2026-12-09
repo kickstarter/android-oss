@@ -25,13 +25,17 @@ class MediaHeaderShotTest : ScreenshotTest {
             component = it
         }
 
-        mediaHeader = (
-            LayoutInflater.from(InstrumentationRegistry.getInstrumentation().targetContext).inflate(
-                R.layout.item_media_header, null
-            ) as ConstraintLayout
-            ).findViewById(R.id.media_header)
+        // - Inflate on the main thread: media3's PlayerControlView (inside MediaHeader) creates a
+        // Handler for the current Looper in its constructor, and the instrumentation thread has none.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            mediaHeader = (
+                LayoutInflater.from(InstrumentationRegistry.getInstrumentation().targetContext).inflate(
+                    R.layout.item_media_header, null
+                ) as ConstraintLayout
+                ).findViewById(R.id.media_header)
 
-        mediaHeader.inputs.setProjectMedia(null)
+            mediaHeader.inputs.setProjectMedia(null)
+        }
     }
 
     @Test

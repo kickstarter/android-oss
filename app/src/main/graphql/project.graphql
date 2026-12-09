@@ -60,11 +60,6 @@ query FetchProjectRewards($slug: String!, $rewardImageWidth: Int = 1024, $sort: 
       nodes {
         id
         ... reward
-        allowedAddons {
-            pageInfo {
-                startCursor
-            }
-        }
         items {
             ... rewardItems
         }

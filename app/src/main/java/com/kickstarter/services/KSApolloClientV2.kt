@@ -130,6 +130,7 @@ import com.kickstarter.services.transformers.getCreateOrUpdateBackingAddressMuta
 import com.kickstarter.services.transformers.getPledgedProjectsOverviewQuery
 import com.kickstarter.services.transformers.getTriggerThirdPartyEventMutation
 import com.kickstarter.services.transformers.getUpdateBackerCompletedMutation
+import com.kickstarter.services.transformers.hasAllowedAddons
 import com.kickstarter.services.transformers.paymentPlanTransformer
 import com.kickstarter.services.transformers.pledgedProjectsOverviewEnvelopeTransformer
 import com.kickstarter.services.transformers.projectTransformer
@@ -819,7 +820,7 @@ class KSApolloClientV2(val service: ApolloClient, val gson: Gson) : ApolloClient
                 it?.reward?.let { rwGr ->
                     rewardTransformer(
                         rewardGr = rwGr,
-                        allowedAddons = it.allowedAddons.pageInfo.startCursor?.isNotEmpty() ?: false,
+                        allowedAddons = rwGr.hasAllowedAddons(),
                         rewardItems = complexRewardItemsTransformer(it.items?.rewardItems),
                         simpleShippingRules = it.simpleShippingRulesExpanded.filterNotNull(),
                         rewardImage = it.rewardImage

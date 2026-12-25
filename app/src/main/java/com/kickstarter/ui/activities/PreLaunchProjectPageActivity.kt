@@ -149,7 +149,7 @@ class PreLaunchProjectPageActivity : ComponentActivity() {
                     ),
                     onSimilarProjectClick = { project ->
                         /* Same logic as in `ProjectOverviewFragment`. */
-                        /* Currently, the VM only fetches Live Projects. If the VM's API call is
+                        /* Currently, the VM only fetches Live Projects. If the VM's API call
                          * is updated to include Pre-launch Projects, update this handler to check
                          * `Project.displayPrelaunch` and start `PreLaunchProjectPageActivity`. */
                         val intent = Intent().getProjectIntent(context).apply {

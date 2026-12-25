@@ -59,7 +59,7 @@ class GetShippingRulesUseCase(
         // To avoid duplicates insert reward.id as key
         val rewardsToExtractLocation = mutableMapOf<Long, Reward>()
 
-        // Get first reward with unrestricted shipping preference, when quering `getShippingRules` will return ALL available locations, no need to query more rewards locations
+        // Get first reward with unrestricted shipping preference, when querying `getShippingRules` will return ALL available locations, no need to query more rewards locations
         projectRewards.filter { RewardUtils.shipsWorldwide(reward = it) }?.firstOrNull()?.let {
             rewardsToExtractLocation.put(it.id(), it)
         }
@@ -121,7 +121,7 @@ class GetShippingRulesUseCase(
                 setRewardsList(RewardUtils.filterHasStarted(projectRewards), noRewardPlacement)
             }
 
-            // - Just displaying all rewards available or not, project no collecting any longer
+            // - Just displaying all rewards available or not, project not collecting any longer
             if (!project.isAllowedToPledge()) {
                 setRewardsList(RewardUtils.filterHasStarted(projectRewards), noRewardPlacement)
             }
